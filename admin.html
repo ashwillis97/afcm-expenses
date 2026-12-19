@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>AFC Mackworth expenses admin</title>
+<link rel="icon" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
+<meta name="theme-color" content="#13306b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tabs button[aria-selected=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.adtop{display:grid;gap:8px;margin:0 0 24px;max-width:520px}
+#signOut{width:100%;background:var(--bad);border-color:var(--bad);color:#fff}
+.count{display:inline-block;min-width:22px;padding:0 6px;margin-left:6px;border-radius:99px;background:var(--gold);color:#16202e;font-size:12px;line-height:20px}
+.grp{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+.gh{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.gh h4{font-size:19px}
+.q{display:grid;grid-template-columns:88px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.q img{width:88px;height:110px;object-fit:cover;border-radius:8px;background:var(--card);display:block}
+.noRec{width:88px;height:110px;border-radius:8px;background:var(--card);display:grid;place-items:center;text-align:center;font-size:12px;color:var(--mut);padding:6px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ok{border-color:var(--ok)!important;color:var(--ok)}
+.no{border-color:var(--bad)!important;color:var(--bad)}
+.rej{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.rej input{flex:1 1 180px}
+.bd{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;background:var(--card);border-radius:10px;padding:12px;margin:10px 0}
+@media(max-width:520px){.bd{grid-template-columns:minmax(0,1fr)}}
+.bd b{display:block;font-size:17px;letter-spacing:.02em}
+.bd button{min-height:32px;font-size:12px;padding:0 8px;margin-top:4px}
+.bars div{display:grid;grid-template-columns:100px minmax(0,1fr) 72px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.bars i{display:block;height:14px;border-radius:7px;background:var(--blue)}
+.bars span:last-child{text-align:right;font-weight:900}
+.coach{padding:12px 0;border-top:1px solid var(--line)}
+.coach .acts{margin-top:8px}.coach .acts button,.coach .acts a{min-height:36px;font-size:13px}
+.wa{display:inline-flex;align-items:center;padding:0 12px;border-radius:8px;border:1px solid #1f9d55;color:#1f7a44;font-weight:700;text-decoration:none}
+.hero .totals .small{color:#fff;opacity:.8}
+.linkbtn{background:none;border:0;color:var(--blue);padding:0;min-height:32px;text-decoration:underline;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><span class="crest"><img src="logo.png" alt="AFC Mackworth crest"></span><div><h1>AFC Mackworth</h1><p>Expenses admin</p></div></div></header>
+<div class="hero"><div class="wrap" style="display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap"><div><h2>Expenses admin</h2><p id="adWho">Sign in to approve and pay claims</p></div><div class="totals" id="adTotals" style="margin:0"></div></div></div>
+<main class="wrap">
+  <form id="authForm" class="panel center" hidden>
+    <h3 style="font-size:24px" id="authTitle">Admin sign in</h3>
+    <p class="small" id="authNote" style="margin:6px 0 0">Only club officers have an admin account. Coaches never need one.</p>
+    <div id="emailWrap"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="username"></div>
+    <div id="passWrap"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+    <p id="aErr" class="err"></p>
+    <button class="p" id="aGo" style="width:100%;margin-top:6px">Sign in</button>
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px">
+      <button type="button" class="linkbtn" id="toForgot">Forgot password?</button>
+      <button type="button" class="linkbtn" id="toSignup">First time? Create your account</button>
+    </div>
+  </form>
+  <div id="notAdmin" class="panel center" hidden><h3 style="font-size:22px">No admin access</h3><p>You're signed in as <b id="naEmail"></b>, but this email isn't on the club's admin list. Ask the club to add it.</p><button id="naOut">Sign out</button></div>
+  <div id="adminBody" hidden>
+    <div class="adtop">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-t="queue">To approve<span class="count" id="cQ"></span></button>
+        <button role="tab" data-t="pay">To pay<span class="count" id="cP"></span></button>
+        <button role="tab" data-t="history">History</button>
+        <button role="tab" data-t="coaches">Coaches</button>
+      </div>
+      <button id="signOut">Sign out</button>
+    </div>
+    <div class="grid">
+      <div id="adMain"></div>
+      <div class="panel"><h3 style="font-size:20px">Spend by team</h3><p class="small" style="margin:4px 0 8px">Approved and paid items</p><div class="bars" id="bars"></div></div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="common.js"></script>
+<script>
+{
+const {$, esc, gbp, nice, REF, ab, title, toast, msg, sb} = U;
+let mode = 'in', tab = 'queue', coaches = [], claims = [], banks = {}, thumbs = {}, busy = false;
+const coach = id => coaches.find(c => c.id === id) || { name: 'Removed coach', team: '—' };
+const linkFor = c => AFCM.site + '/?c=' + encodeURIComponent(c.token);
+const fmtSort = s => String(s || '').replace(/(\d\d)(\d\d)(\d\d)/, '$1-$2-$3');
+const byCoach = list => { const g = {}; list.forEach(c => (g[c.coach_id] = g[c.coach_id] || []).push(c)); return Object.entries(g); };
+const show = id => ['authForm', 'notAdmin', 'adminBody'].forEach(x => $(x).hidden = x !== id);
+
+function setMode(m) {
+  mode = m; $('aErr').textContent = '';
+  const t = { in: ['Admin sign in', 'Sign in'], up: ['Create your admin account', 'Create account'], forgot: ['Reset your password', 'Email me a reset link'], reset: ['Choose a new password', 'Save new password'] }[m];
+  $('authTitle').textContent = t[0]; $('aGo').textContent = t[1];
+  $('emailWrap').hidden = m === 'reset'; $('passWrap').hidden = m === 'forgot';
+  $('aPass').autocomplete = m === 'in' ? 'current-password' : 'new-password';
+  $('authNote').textContent = m === 'up' ? 'Use the email the club has added to the admin list. You\'ll get an email to confirm it.' : m === 'reset' ? 'At least 10 characters.' : 'Only club officers have an admin account. Coaches never need one.';
+  $('toForgot').hidden = m !== 'in'; $('toSignup').textContent = m === 'in' ? 'First time? Create your account' : 'Back to sign in';
+}
+$('toForgot').onclick = () => setMode('forgot');
+$('toSignup').onclick = () => setMode(mode === 'in' ? 'up' : 'in');
+
+$('authForm').addEventListener('submit', async e => {
+  e.preventDefault(); if (busy) return;
+  const email = $('aEmail').value.trim().toLowerCase(), pass = $('aPass').value, err = $('aErr');
+  if (mode !== 'reset' && !email) return err.textContent = 'Enter your email.';
+  if (mode !== 'forgot' && !pass) return err.textContent = 'Enter your password.';
+  if ((mode === 'up' || mode === 'reset') && pass.length < 10) return err.textContent = 'Use at least 10 characters.';
+  busy = true; $('aGo').disabled = true; err.textContent = '';
+  let r;
+  if (mode === 'in') r = await sb.auth.signInWithPassword({ email, password: pass });
+  if (mode === 'up') r = await sb.auth.signUp({ email, password: pass, options: { emailRedirectTo: AFCM.site + '/admin.html' } });
+  if (mode === 'forgot') r = await sb.auth.resetPasswordForEmail(email, { redirectTo: AFCM.site + '/admin.html' });
+  if (mode === 'reset') r = await sb.auth.updateUser({ password: pass });
+  busy = false; $('aGo').disabled = false; $('aPass').value = '';
+  if (r.error) return err.textContent = msg(r.error);
+  if (mode === 'up') { setMode('in'); err.style.color = 'var(--ok)'; err.textContent = 'Check your email and tap the link to confirm, then sign in.'; return; }
+  if (mode === 'forgot') { err.style.color = 'var(--ok)'; err.textContent = 'If that email has an account, a reset link is on its way.'; return; }
+  err.style.color = ''; if (mode === 'reset') { setMode('in'); toast('Password updated'); }
+  start();
+});
+
+async function start() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('adTotals').innerHTML = ''; $('adWho').textContent = 'Sign in to approve and pay claims'; show('authForm'); return; }
+  const { data: isAdmin } = await sb.rpc('is_admin');
+  if (!isAdmin) { $('naEmail').textContent = session.user.email; show('notAdmin'); return; }
+  $('adWho').textContent = 'Signed in as ' + session.user.email; show('adminBody');
+  await refresh();
+}
+
+async function refresh() {
+  const [c, q] = await Promise.all([
+    sb.from('coaches').select('*').order('name'),
+    sb.from('claims').select('*').order('id', { ascending: false }).limit(1000)
+  ]);
+  if (c.error || q.error) return toast(msg(c.error || q.error));
+  coaches = c.data; claims = q.data.map(x => ({ ...x, amount: Number(x.amount), date: x.item_date }));
+  const needThumbs = claims.filter(x => x.status === 'Submitted' && x.receipt_path && !thumbs[x.receipt_path]).map(x => x.receipt_path);
+  if (needThumbs.length) { const { data } = await sb.storage.from('receipts').createSignedUrls(needThumbs, 3600); (data || []).forEach(d => { if (d.signedUrl) thumbs[d.path] = d.signedUrl; }); }
+  const payIds = [...new Set(claims.filter(x => x.status === 'Approved').map(x => x.coach_id))];
+  banks = {};
+  await Promise.all(payIds.map(async id => { const { data } = await sb.rpc('admin_bank', { p_coach: id }); banks[id] = data; }));
+  render();
+}
+
+const row = (c, who) => `<div class="item"><div class="ico">${ab[c.category] || 'OTH'}</div><div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${who ? esc(coach(c.coach_id).name) + ' · ' : ''}${c.category === REF ? 'Fixture ' : ''}${nice(c.date)}${c.account_last4 ? ' · acc ending ' + esc(c.account_last4) : ''}${c.receipt_path ? ` · <a href="#" data-rec="${esc(c.receipt_path)}">receipt</a>` : ''}</div></div><div style="text-align:right"><div class="amt">${gbp(c.amount)}</div><span class="chip s-${esc(c.status)}">${esc(c.status)}</span></div>${c.status === 'Rejected' && c.reject_reason ? `<div class="why">${esc(c.reject_reason)}</div>` : ''}</div>`;
+
+function render() {
+  const by = st => claims.filter(c => c.status === st), q = by('Submitted'), p = by('Approved');
+  $('cQ').textContent = q.length; $('cP').textContent = p.length;
+  $('adTotals').innerHTML = `<div><span class="small">To approve</span><b>${gbp(q.reduce((a, c) => a + c.amount, 0))}</b></div><div><span class="small">To pay</span><b>${gbp(p.reduce((a, c) => a + c.amount, 0))}</b></div>`;
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
+  const m = $('adMain');
+  if (tab === 'queue') {
+    m.innerHTML = q.length ? byCoach(q).map(([id, items]) => { const co = coach(id); return `<div class="grp"><div class="gh"><div><h4>${esc(co.name)}</h4><span class="small">${esc(co.team)} · ${items.length} item${items.length > 1 ? 's' : ''} · ${gbp(items.reduce((a, c) => a + c.amount, 0))}</span></div><button class="ok" data-a="okall" data-id="${esc(id)}">Approve all</button></div>${items.map(c => `<div class="q">${c.receipt_path ? `<a href="#" data-rec="${esc(c.receipt_path)}">${thumbs[c.receipt_path] ? `<img src="${esc(thumbs[c.receipt_path])}" alt="Receipt, tap to enlarge">` : '<div class="noRec">View receipt</div>'}</a>` : '<div class="noRec">No receipt needed for referee fees</div>'}<div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${esc(c.category)} · ${c.category === REF ? 'fixture ' : ''}${nice(c.date)}</div><div style="font-weight:900;font-size:22px;margin-top:4px">${gbp(c.amount)}</div><div class="acts"><button class="ok" data-a="ok" data-id="${c.id}">Approve</button><button class="no" data-a="rej" data-id="${c.id}">Reject</button></div><div class="rej" id="rej${c.id}" hidden><input id="why${c.id}" placeholder="Reason, shown to the coach" maxlength="200"><button data-a="rejgo" data-id="${c.id}">Reject</button></div></div></div>`).join('')}</div>`; }).join('') : '<div class="panel"><p class="small" style="margin:0">All caught up. New claims will appear here.</p></div>';
+  } else if (tab === 'pay') {
+    m.innerHTML = p.length ? byCoach(p).map(([id, items]) => { const co = coach(id), b = banks[id], t = items.reduce((a, c) => a + c.amount, 0), odd = b && items.some(c => c.account_last4 !== b.last4); return `<div class="grp"><div class="gh"><div><h4>${esc(co.name)}</h4><span class="small">${esc(co.team)} · ${items.length} item${items.length > 1 ? 's' : ''}</span></div><b style="font-size:24px">${gbp(t)}</b></div>
+    ${b ? `<div class="bd"><div><span class="small">Name on account</span><b>${esc(b.name)}</b></div><div><span class="small">Sort code</span><b>${esc(fmtSort(b.sort))}</b><button data-copy="${esc(b.sort)}">Copy</button></div><div><span class="small">Account number</span><b>${esc(b.acc)}</b><button data-copy="${esc(b.acc)}">Copy</button></div></div>
+    ${b.verified ? '' : `<div class="flag">Bank details changed on ${nice(b.changed_at)}. Call ${esc(co.name.split(' ')[0])} to confirm them before paying.<div class="acts" style="margin-top:8px"><button data-a="verify" data-id="${esc(id)}">I've confirmed the new details</button></div></div>`}
+    ${odd && b.verified ? '<div class="flag">Some items were submitted when a different account was on file. These details are the latest.</div>' : ''}` : '<div class="flag">No bank details on file for this coach yet.</div>'}
+    ${items.map(c => row(c)).join('')}
+    <div class="acts"><button class="p" data-a="paid" data-id="${esc(id)}" ${b && b.verified ? '' : 'disabled'}>Mark ${gbp(t)} as paid</button></div><p class="small" style="margin:8px 0 0">Pay ${gbp(t)} in your banking app with reference <b>AFCM EXPENSES</b>, then mark it here. The coach will see it as paid on their page.</p></div>`; }).join('') : '<div class="panel"><p class="small" style="margin:0">Nothing waiting to be paid.</p></div>';
+  } else if (tab === 'history') {
+    const h = claims.filter(c => c.status === 'Paid' || c.status === 'Rejected');
+    m.innerHTML = `<div class="panel"><h3 style="font-size:22px">History</h3>${h.map(c => row(c, 1)).join('') || '<p class="small">Nothing yet.</p>'}</div>`;
+  } else {
+    const act = coaches.filter(c => c.active);
+    m.innerHTML = `<div class="panel"><h3 style="font-size:22px">Coaches</h3>${act.map(c => `<div class="coach"><div style="font-weight:700">${esc(c.name)} <span class="small">· ${esc(c.team)}</span></div><div class="acts"><button data-copy="${esc(linkFor(c))}">Copy link</button><a class="wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hi ' + c.name.split(' ')[0] + ', here\'s your personal link for claiming AFC Mackworth expenses. Save it to your home screen and keep it private: ' + linkFor(c))}">Send on WhatsApp</a><button data-a="reset" data-id="${esc(c.id)}">New link</button><button class="no" data-a="remove" data-id="${esc(c.id)}">Remove</button></div></div>`).join('') || '<p class="small">No coaches yet. Add your first one below.</p>'}
+    <form id="addCoach" style="border-top:1px solid var(--line);margin-top:6px"><h3 style="font-size:18px;margin-top:16px">Add a coach</h3><div class="row2"><div><label for="ncName">Name</label><input id="ncName" maxlength="80"></div><div><label for="ncTeam">Team</label><input id="ncTeam" placeholder="e.g. U9s" maxlength="40"></div></div><label for="ncEmail">Email <span class="small">(optional)</span></label><input id="ncEmail" type="email" maxlength="120"><button class="p" style="margin-top:14px">Add coach</button><p class="small">Then send them their link. They add their own bank details the first time they open it.</p></form></div>`;
+  }
+  const tot = {}; claims.filter(c => c.status === 'Approved' || c.status === 'Paid').forEach(c => { const t = coach(c.coach_id).team; tot[t] = (tot[t] || 0) + c.amount; });
+  const mx = Math.max(1, ...Object.values(tot));
+  $('bars').innerHTML = Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([t, v]) => `<div><span>${esc(t)}</span><i style="width:${v / mx * 100}%"></i><span>${gbp(v)}</span></div>`).join('') || '<p class="small">No spend yet.</p>';
+}
+
+const confirmBtn = (b, text) => { if (b.dataset.armed) return true; b.dataset.armed = 1; const old = b.textContent; b.textContent = text; setTimeout(() => { if (b.isConnected) { b.textContent = old; delete b.dataset.armed; } }, 4000); return false; };
+const upd = async (q, done) => { const { error } = await q; if (error) return toast(msg(error)); await refresh(); if (done) toast(done); };
+
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; render(); } });
+$('signOut').onclick = $('naOut').onclick = async () => { await sb.auth.signOut(); start(); };
+$('adMain').addEventListener('click', async e => {
+  const r = e.target.closest('[data-rec]');
+  if (r) { e.preventDefault(); const w = window.open('', '_blank'); const { data } = await sb.storage.from('receipts').createSignedUrl(r.dataset.rec, 600); if (data && w) w.location = data.signedUrl; else if (w) w.close(); return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.copy !== undefined) { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied'); } catch (x) { toast('Couldn\'t copy on this device'); } return; }
+  const a = b.dataset.a, id = b.dataset.id, now = new Date().toISOString();
+  if (a === 'ok') return upd(sb.from('claims').update({ status: 'Approved', decided_at: now }).eq('id', id).eq('status', 'Submitted'), 'Approved');
+  if (a === 'okall') return upd(sb.from('claims').update({ status: 'Approved', decided_at: now }).eq('coach_id', id).eq('status', 'Submitted'), 'All approved');
+  if (a === 'rej') { $('rej' + id).hidden = false; $('why' + id).focus(); return; }
+  if (a === 'rejgo') return upd(sb.from('claims').update({ status: 'Rejected', decided_at: now, reject_reason: $('why' + id).value.trim() || 'Please speak to the treasurer' }).eq('id', id), 'Rejected');
+  if (a === 'verify') return upd(sb.from('bank_details').update({ verified: true }).eq('coach_id', id), 'New bank details confirmed');
+  if (a === 'paid') { if (!confirmBtn(b, 'Tap again to confirm')) return; return upd(sb.from('claims').update({ status: 'Paid', paid_at: now, account_last4: banks[id].last4 }).eq('coach_id', id).eq('status', 'Approved'), 'Marked as paid'); }
+  if (a === 'reset') { if (!confirmBtn(b, 'Tap again: old link stops working')) return; const { error } = await sb.rpc('admin_reset_token', { p_coach: id }); if (error) return toast(msg(error)); await refresh(); return toast('New link made. Send it to the coach.'); }
+  if (a === 'remove') { if (!confirmBtn(b, 'Tap again to remove')) return; return upd(sb.from('coaches').update({ active: false }).eq('id', id), 'Coach removed. Their link no longer works.'); }
+});
+$('adMain').addEventListener('submit', async e => {
+  if (e.target.id !== 'addCoach') return; e.preventDefault();
+  const name = $('ncName').value.trim(), team = $('ncTeam').value.trim(), email = $('ncEmail').value.trim() || null;
+  if (!name || !team) return toast('Enter a name and team');
+  upd(sb.from('coaches').insert({ name, team, email }), name + ' added. Send them their link.');
+});
+
+sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { setMode('reset'); show('authForm'); } else if (ev === 'SIGNED_IN' && mode !== 'reset') setTimeout(start, 0); });
+setMode('in');
+if (!location.hash.includes('type=recovery')) start();
+}
+</script>
+</body>
+</html>
