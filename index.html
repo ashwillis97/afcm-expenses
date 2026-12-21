@@ -46,6 +46,7 @@
       </form>
       <form id="itemForm" class="panel" novalidate>
         <h3 style="font-size:22px">Add an item</h3>
+        <div id="teamWrap" hidden><label for="team">Which team?</label><select id="team"></select></div>
         <label for="cat">What's it for?</label>
         <select id="cat"><option value="">Choose a category</option><option>Referee fees</option><option>Facility hire</option><option>Equipment</option><option>Courses and qualifications</option><option>Other</option></select>
         <div class="row2">
@@ -77,11 +78,12 @@
 const {$, esc, gbp, today, nice, REF, ab, title, toast, shrink, msg, sb} = U;
 const token = new URLSearchParams(location.search).get('c') || '';
 let me = null, basket = [], pending = null, busy = false, editing = null;
+const multi = () => !!(me && me.teams && me.teams.length > 1);
 const BK = 'afcm-basket-' + token;
 try { basket = JSON.parse(sessionStorage.getItem(BK)) || []; } catch (e) {}
 const keep = () => { try { sessionStorage.setItem(BK, JSON.stringify(basket.map(b => ({...b, preview: null})))); } catch (e) {} };
 
-const row = (c, o = {}) => `<div class="item"><div class="ico">${ab[c.category] || 'OTH'}</div><div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${c.category === REF ? 'Fixture ' : ''}${nice(c.date)}${c.last4 && !o.basket ? ' · to acc ending ' + esc(c.last4) : ''}${(c.receipt || c.receiptPath) ? ' · receipt' : ''}</div></div><div style="text-align:right"><div class="amt">${gbp(c.amount)}</div>${o.basket ? `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="x" type="button" data-edit="${o.i}"${editing === o.i ? ' disabled' : ''}>${editing === o.i ? 'Editing' : 'Edit'}</button><button class="x" type="button" data-del="${o.i}">Remove</button></div>` : `<span class="chip s-${esc(c.status)}">${esc(c.status)}</span>`}</div>${c.status === 'Rejected' && c.reason && !o.basket ? `<div class="why">${esc(c.reason)}</div>` : ''}</div>`;
+const row = (c, o = {}) => `<div class="item"><div class="ico">${ab[c.category] || 'OTH'}</div><div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${multi() && c.team ? esc(c.team) + ' · ' : ''}${c.category === REF ? 'Fixture ' : ''}${nice(c.date)}${c.last4 && !o.basket ? ' · to acc ending ' + esc(c.last4) : ''}${(c.receipt || c.receiptPath) ? ' · receipt' : ''}</div></div><div style="text-align:right"><div class="amt">${gbp(c.amount)}</div>${o.basket ? `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="x" type="button" data-edit="${o.i}"${editing === o.i ? ' disabled' : ''}>${editing === o.i ? 'Editing' : 'Edit'}</button><button class="x" type="button" data-del="${o.i}">Remove</button></div>` : `<span class="chip s-${esc(c.status)}">${esc(c.status)}</span>`}</div>${c.status === 'Rejected' && c.reason && !o.basket ? `<div class="why">${esc(c.reason)}</div>` : ''}</div>`;
 
 function setCat() {
   const r = $('cat').value === REF;
@@ -93,7 +95,9 @@ function setCat() {
 
 function render() {
   const b = me.bank;
-  $('hi').textContent = 'Hi ' + me.name.split(' ')[0] + ', ' + me.team;
+  $('hi').textContent = 'Hi ' + me.name.split(' ')[0] + ', ' + (me.teams || [me.team]).join(' & ');
+  $('teamWrap').hidden = !multi();
+  if (multi() && $('team').options.length !== me.teams.length + 1) { const cur = $('team').value; $('team').innerHTML = '<option value="">Choose a team</option>' + me.teams.map(t => `<option>${esc(t)}</option>`).join(''); $('team').value = cur; }
   $('bankCard').innerHTML = b
     ? `<div><span class="small">Your claims will be paid into</span><br><b>${esc(b.name)} · account ending ${esc(b.last4)}</b>${b.verified ? '' : '<div class="small" style="color:var(--warn);font-weight:700">Recently changed. The treasurer will confirm with you before paying.</div>'}</div><button type="button" id="bEdit">Change</button>`
     : `<div><b>Add your bank details</b><div class="small">So the club knows where to pay you. You only need to do this once.</div></div><button type="button" class="p" id="bEdit">Add bank details</button>`;
@@ -134,6 +138,8 @@ $('date').value = today();
 $('itemForm').addEventListener('submit', async e => {
   e.preventDefault(); if (busy) return;
   const cat = $('cat').value, amt = Math.round(parseFloat($('amount').value.replace(/[£,\s]/g, '')) * 100) / 100, desc = $('desc').value.trim(), date = $('date').value, err = $('err');
+  const team = multi() ? $('team').value : (me.teams && me.teams[0]) || me.team;
+  if (multi() && !team) return err.textContent = 'Choose which team this is for.';
   if (!cat) return err.textContent = "Choose what it's for.";
   if (!(amt > 0) || amt >= 5000) return err.textContent = 'Enter the amount, e.g. 30.00';
   if (!date) return err.textContent = cat === REF ? 'Enter the fixture date.' : 'Enter the date.';
@@ -150,7 +156,7 @@ $('itemForm').addEventListener('submit', async e => {
     if (error) return err.textContent = 'The receipt didn\'t upload. Check your signal and try again.';
     receiptPath = path;
   }
-  const item = { category: cat, amount: amt, date, description: desc, receiptPath };
+  const item = { category: cat, amount: amt, date, description: desc, receiptPath, team };
   const wasEdit = editing !== null;
   if (wasEdit) basket[editing] = item; else basket.push(item);
   keep(); endEdit();
@@ -160,12 +166,12 @@ $('itemForm').addEventListener('submit', async e => {
 });
 
 function endEdit() {
-  editing = null; $('itemForm').reset(); resetDrop(); $('date').value = today(); $('err').textContent = '';
+  editing = null; const keepTeam = $('team').value; $('itemForm').reset(); $('team').value = keepTeam; resetDrop(); $('date').value = today(); $('err').textContent = '';
   $('addBtn').textContent = 'Add to claim'; $('cancelEdit').hidden = true; $('itemForm').querySelector('h3').textContent = 'Add an item'; setCat();
 }
 function startEdit(i) {
   const c = basket[i]; editing = i; resetDrop();
-  $('cat').value = c.category; setCat();
+  if (multi()) $('team').value = c.team || ''; $('cat').value = c.category; setCat();
   $('amount').value = c.amount.toFixed(2); $('date').value = c.date; $('desc').value = c.description || '';
   if (c.receiptPath) $('drop').querySelector('span').textContent = 'Receipt already added. Tap to replace it.';
   $('itemForm').querySelector('h3').textContent = 'Edit item'; $('addBtn').textContent = 'Save changes'; $('cancelEdit').hidden = false; $('err').textContent = '';
@@ -179,7 +185,7 @@ $('basket').addEventListener('click', async e => {
   if (d) { if (busy) return; const i = +d.dataset.del; basket.splice(i, 1); if (editing === i) endEdit(); else if (editing !== null && editing > i) editing--; keep(); render(); return; }
   if (e.target.id !== 'submitAll' || busy) return;
   busy = true; e.target.disabled = true; e.target.textContent = 'Submitting…';
-  const items = basket.map(c => ({ category: c.category, amount: c.amount, date: c.date, description: c.description, receipt: c.receiptPath || '' }));
+  const items = basket.map(c => ({ category: c.category, amount: c.amount, date: c.date, description: c.description, receipt: c.receiptPath || '', team: c.team || '' }));
   const { data, error } = await sb.rpc('coach_submit', { p_token: token, p_items: items });
   busy = false;
   if (error) { $('subErr').textContent = msg(error); e.target.disabled = false; e.target.textContent = 'Try again'; return; }
