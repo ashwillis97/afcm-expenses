@@ -58,6 +58,7 @@
         <label class="drop" id="drop"><input type="file" id="receipt" accept="image/*"><span>Tap to take a photo or choose an image</span></label>
         <p id="err" class="err"></p>
         <button class="p" type="submit" id="addBtn" style="width:100%;margin-top:4px">Add to claim</button>
+        <button type="button" id="cancelEdit" style="width:100%;margin-top:8px" hidden>Cancel editing</button>
       </form>
     </div>
     <div>
@@ -75,12 +76,12 @@
 {
 const {$, esc, gbp, today, nice, REF, ab, title, toast, shrink, msg, sb} = U;
 const token = new URLSearchParams(location.search).get('c') || '';
-let me = null, basket = [], pending = null, busy = false;
+let me = null, basket = [], pending = null, busy = false, editing = null;
 const BK = 'afcm-basket-' + token;
 try { basket = JSON.parse(sessionStorage.getItem(BK)) || []; } catch (e) {}
 const keep = () => { try { sessionStorage.setItem(BK, JSON.stringify(basket.map(b => ({...b, preview: null})))); } catch (e) {} };
 
-const row = (c, o = {}) => `<div class="item"><div class="ico">${ab[c.category] || 'OTH'}</div><div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${c.category === REF ? 'Fixture ' : ''}${nice(c.date)}${c.last4 && !o.basket ? ' · to acc ending ' + esc(c.last4) : ''}${(c.receipt || c.receiptPath) ? ' · receipt' : ''}</div></div><div style="text-align:right"><div class="amt">${gbp(c.amount)}</div>${o.basket ? `<button class="x" type="button" data-del="${o.i}">Remove</button>` : `<span class="chip s-${esc(c.status)}">${esc(c.status)}</span>`}</div>${c.status === 'Rejected' && c.reason && !o.basket ? `<div class="why">${esc(c.reason)}</div>` : ''}</div>`;
+const row = (c, o = {}) => `<div class="item"><div class="ico">${ab[c.category] || 'OTH'}</div><div><div style="font-weight:700">${esc(title(c))}</div><div class="small">${c.category === REF ? 'Fixture ' : ''}${nice(c.date)}${c.last4 && !o.basket ? ' · to acc ending ' + esc(c.last4) : ''}${(c.receipt || c.receiptPath) ? ' · receipt' : ''}</div></div><div style="text-align:right"><div class="amt">${gbp(c.amount)}</div>${o.basket ? `<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="x" type="button" data-edit="${o.i}"${editing === o.i ? ' disabled' : ''}>${editing === o.i ? 'Editing' : 'Edit'}</button><button class="x" type="button" data-del="${o.i}">Remove</button></div>` : `<span class="chip s-${esc(c.status)}">${esc(c.status)}</span>`}</div>${c.status === 'Rejected' && c.reason && !o.basket ? `<div class="why">${esc(c.reason)}</div>` : ''}</div>`;
 
 function setCat() {
   const r = $('cat').value === REF;
@@ -101,8 +102,8 @@ function render() {
     const t = basket.reduce((a, c) => a + c.amount, 0);
     bk.innerHTML = `<h3 style="font-size:22px">Your claim, ${basket.length} item${basket.length > 1 ? 's' : ''}</h3>${basket.map((c, i) => row(c, {basket: 1, i})).join('')}<div class="btot"><span>Total</span><span>${gbp(t)}</span></div>
     <p class="small" style="margin:12px 0">${b ? `To be paid into <b>${esc(b.name)}</b>, account ending <b>${esc(b.last4)}</b>. Not right? Use Change above first.` : 'Add your bank details above before submitting.'}</p>
-    <p id="subErr" class="err"></p>
-    <button class="p" id="submitAll" style="width:100%" ${b ? '' : 'disabled'}>Submit ${basket.length} item${basket.length > 1 ? 's' : ''} · ${gbp(t)}</button>`;
+    <p id="subErr" class="err">${editing !== null ? 'Save or cancel your changes before submitting.' : ''}</p>
+    <button class="p" id="submitAll" style="width:100%" ${b && editing === null ? '' : 'disabled'}>Submit ${basket.length} item${basket.length > 1 ? 's' : ''} · ${gbp(t)}</button>`;
   }
   const mine = me.claims, sum = st => mine.filter(c => st.includes(c.status)).reduce((a, c) => a + Number(c.amount), 0);
   $('myTotals').innerHTML = `<div><span class="small">Waiting</span><b>${gbp(sum(['Submitted', 'Approved']))}</b></div><div><span class="small">Paid</span><b>${gbp(sum(['Paid']))}</b></div>`;
@@ -137,28 +138,45 @@ $('itemForm').addEventListener('submit', async e => {
   if (!(amt > 0) || amt >= 5000) return err.textContent = 'Enter the amount, e.g. 30.00';
   if (!date) return err.textContent = cat === REF ? 'Enter the fixture date.' : 'Enter the date.';
   if (cat === REF && !desc) return err.textContent = 'Enter the opposition.';
-  if (cat !== REF && !pending) return err.textContent = 'Add a photo of the receipt.';
+  const kept = editing !== null ? basket[editing].receiptPath : null;
+  if (cat !== REF && !pending && !kept) return err.textContent = 'Add a photo of the receipt.';
   err.textContent = '';
-  let receiptPath = null;
+  let receiptPath = kept;
   if (pending) {
     busy = true; $('addBtn').disabled = true; $('addBtn').textContent = 'Uploading receipt…';
     const path = token + '/' + crypto.randomUUID() + '.jpg';
     const { error } = await sb.storage.from('receipts').upload(path, pending.blob, { contentType: 'image/jpeg' });
-    busy = false; $('addBtn').disabled = false; $('addBtn').textContent = 'Add to claim';
+    busy = false; $('addBtn').disabled = false; $('addBtn').textContent = editing !== null ? 'Save changes' : 'Add to claim';
     if (error) return err.textContent = 'The receipt didn\'t upload. Check your signal and try again.';
     receiptPath = path;
   }
-  basket.push({ category: cat, amount: amt, date, description: desc, receiptPath });
-  keep();
-  e.target.reset(); resetDrop();
-  if (cat === REF) $('cat').value = REF;
-  $('date').value = cat === REF ? date : today();
-  setCat(); render(); toast('Added. Add another or submit your claim.');
+  const item = { category: cat, amount: amt, date, description: desc, receiptPath };
+  const wasEdit = editing !== null;
+  if (wasEdit) basket[editing] = item; else basket.push(item);
+  keep(); endEdit();
+  if (!wasEdit) { if (cat === REF) $('cat').value = REF; $('date').value = cat === REF ? date : today(); setCat(); }
+  render(); toast(wasEdit ? 'Changes saved.' : 'Added. Add another or submit your claim.');
+  if (wasEdit) $('basket').scrollIntoView({ block: 'start', behavior: 'smooth' });
 });
 
+function endEdit() {
+  editing = null; $('itemForm').reset(); resetDrop(); $('date').value = today(); $('err').textContent = '';
+  $('addBtn').textContent = 'Add to claim'; $('cancelEdit').hidden = true; $('itemForm').querySelector('h3').textContent = 'Add an item'; setCat();
+}
+function startEdit(i) {
+  const c = basket[i]; editing = i; resetDrop();
+  $('cat').value = c.category; setCat();
+  $('amount').value = c.amount.toFixed(2); $('date').value = c.date; $('desc').value = c.description || '';
+  if (c.receiptPath) $('drop').querySelector('span').textContent = 'Receipt already added. Tap to replace it.';
+  $('itemForm').querySelector('h3').textContent = 'Edit item'; $('addBtn').textContent = 'Save changes'; $('cancelEdit').hidden = false; $('err').textContent = '';
+  render(); $('itemForm').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+$('cancelEdit').addEventListener('click', () => { endEdit(); render(); });
 $('basket').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { if (!busy) startEdit(+ed.dataset.edit); return; }
   const d = e.target.closest('[data-del]');
-  if (d) { basket.splice(+d.dataset.del, 1); keep(); render(); return; }
+  if (d) { if (busy) return; const i = +d.dataset.del; basket.splice(i, 1); if (editing === i) endEdit(); else if (editing !== null && editing > i) editing--; keep(); render(); return; }
   if (e.target.id !== 'submitAll' || busy) return;
   busy = true; e.target.disabled = true; e.target.textContent = 'Submitting…';
   const items = basket.map(c => ({ category: c.category, amount: c.amount, date: c.date, description: c.description, receipt: c.receiptPath || '' }));
