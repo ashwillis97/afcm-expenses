@@ -6,7 +6,10 @@
 <meta name="robots" content="noindex, nofollow">
 <title>AFC Mackworth expenses admin</title>
 <link rel="icon" href="logo.png">
-<link rel="apple-touch-icon" href="logo.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AFCM Admin">
 <meta name="theme-color" content="#13306b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
@@ -66,6 +69,7 @@
         <button role="tab" data-t="history">History</button>
         <button role="tab" data-t="coaches">Coaches</button>
       </div>
+      <div id="pushBox" class="flag" style="background:var(--card);color:var(--ink);font-weight:400" hidden></div>
       <button id="signOut">Sign out</button>
     </div>
     <div class="grid">
@@ -127,6 +131,7 @@ async function start() {
   const { data: isAdmin } = await sb.rpc('is_admin');
   if (!isAdmin) { $('naEmail').textContent = session.user.email; show('notAdmin'); return; }
   $('adWho').textContent = 'Signed in as ' + session.user.email; show('adminBody');
+  pushState().catch(() => {});
   await refresh();
 }
 
@@ -200,6 +205,52 @@ $('adMain').addEventListener('submit', async e => {
   const name = $('ncName').value.trim(), team = $('ncTeam').value.trim(), email = $('ncEmail').value.trim() || null;
   if (!name || !team) return toast('Enter a name and team');
   upd(sb.from('coaches').insert({ name, team, email }), name + ' added. Send them their link.');
+});
+
+// Push notifications for new claims (works when this page is added to the Home Screen)
+const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function pushState() {
+  const box = $('pushBox');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    box.hidden = false;
+    box.innerHTML = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone
+      ? 'To get a notification when a coach submits a claim, add this page to your Home Screen (Share, then Add to Home Screen) and open it from there.'
+      : 'Notifications aren\'t available in this browser.';
+    return;
+  }
+  const reg = await navigator.serviceWorker.register('sw.js');
+  const sub = await reg.pushManager.getSubscription();
+  box.hidden = false;
+  if (sub && Notification.permission === 'granted') {
+    box.innerHTML = '<b>Notifications are on</b> for this device. <button type="button" class="linkbtn" id="pushTest">Send a test</button> · <button type="button" class="linkbtn" id="pushOff">Turn off</button>';
+  } else if (Notification.permission === 'denied') {
+    box.innerHTML = 'Notifications are blocked. Turn them on in Settings → Notifications → AFCM Admin.';
+  } else {
+    box.innerHTML = '<b>Get notified of new claims</b><br><span class="small">A notification on this device whenever a coach submits.</span><div class="acts"><button type="button" class="p" id="pushOn">Turn on notifications</button></div>';
+  }
+}
+$('pushBox').addEventListener('click', async e => {
+  const id = e.target.id; if (!id) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (id === 'pushOn') {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') return pushState();
+      const { data: key, error } = await sb.rpc('vapid_public_key'); if (error || !key) throw error || new Error('No key');
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      const j = sub.toJSON();
+      const { error: e2 } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }, { onConflict: 'endpoint' });
+      if (e2) throw e2;
+      toast('Notifications turned on');
+    }
+    if (id === 'pushOff') {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+      toast('Notifications turned off');
+    }
+    if (id === 'pushTest') { await reg.showNotification('Notifications are working', { body: 'You\'ll get one like this when a coach submits a claim.', icon: 'icon-192.png' }); }
+  } catch (x) { toast(msg(x)); }
+  pushState();
 });
 
 sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') { setMode('reset'); show('authForm'); } else if (ev === 'SIGNED_IN' && mode !== 'reset') setTimeout(start, 0); });
